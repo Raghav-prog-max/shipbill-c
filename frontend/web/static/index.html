@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shipping bills</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <aside class="rail" aria-label="Bills">
+      <div class="rail-head">
+        <h1 class="brand">Shipping bills</h1>
+        <button type="button" class="button primary" id="new-bill">New bill</button>
+      </div>
+      <label class="search">
+        <span class="visually-hidden">Search bills</span>
+        <input type="search" id="search" placeholder="Search job, invoice, party or port" autocomplete="off">
+      </label>
+      <ul class="bill-list" id="bill-list" aria-live="polite"></ul>
+    </aside>
+
+    <main class="desk" id="desk">
+      <div class="empty" id="welcome">
+        <p class="empty-title">Choose a bill to work on</p>
+        <p>Pick one from the list, or start a new bill.</p>
+      </div>
+    </main>
+
+    <aside class="problems" id="problems" aria-label="Problems" hidden></aside>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

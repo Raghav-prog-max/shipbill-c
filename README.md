@@ -1,6 +1,8 @@
 # shipbill
 
-A terminal application in C for preparing **Indian export shipping bills**: record the consignment, its invoices and items, containers, packing ranges, supporting documents and licences; check everything against customs rules; and export the ICEGATE-style `.sb` flat file.
+A C application for preparing **Indian export shipping bills**: record the consignment, its invoices and items, containers, packing ranges, supporting documents and licences; check everything against customs rules; and export the ICEGATE-style `.sb` flat file.
+
+One backend library, two frontends: a **terminal app** (`shipbill`) and a **web app** (`shipbill-web`). The web app is a small HTTP server written in C that serves a browser UI at http://localhost:8080.
 
 It is a C rewrite of a React shipping-bill web app. The data model, validation rules, sample data and flat-file layout match the web app. Exact decimal arithmetic, an ISO 6346 container check and a few more consistency checks are new in this version.
 
@@ -17,15 +19,33 @@ ID    Job    Date       Exporter                 Consignee                Route 
 You need a C11 compiler and GNU make. On Windows, [WinLibs MinGW-w64](https://winlibs.com/) works (`winget install BrechtSanders.WinLibs.POSIX.UCRT`), with `mingw32-make` in place of `make`.
 
 ```sh
-make            # builds build/shipbill (build/shipbill.exe on Windows)
-make test       # builds and runs the unit tests
-make run        # starts the interactive program
+make            # builds build/shipbill and build/shipbill-web (.exe on Windows)
+make test       # builds and runs the backend and web unit tests
+make run        # starts the terminal program
+make web        # starts the web app at http://localhost:8080
 make clean
 ```
 
 The Makefile has been tested with MinGW-w64 GCC 16 from PowerShell, cmd and Git Bash. The code is standard C11 with no platform-specific calls, so it should build unchanged with GCC or Clang on Linux and macOS, but that hasn't been tried.
 
-## Using it
+## Using it in the browser
+
+```sh
+build/shipbill-web                 # then open http://localhost:8080
+build/shipbill-web --port 9000 --db other.db
+```
+
+Run it from the project folder; it serves the page from `frontend/web/static` (or pass `--static DIR`).
+
+- Bills are listed on the left with their status. Search matches job number, invoice number, party or port.
+- The open bill is laid out as a document. Every change is saved as soon as you leave the field.
+- The stamp in the corner says whether the bill is ready to file. The panel on the right lists every error and warning, and clicking one takes you to its field.
+- Party, branch, port, currency and unit fields are dropdowns. Choosing a party limits its branch list to that party's branches.
+- **Download .sb file** gives you the ICEGATE flat file.
+
+The terminal app and the web app use the same `shipbill.db`. Run one at a time, because each keeps the bills in memory.
+
+## Using it in the terminal
 
 ```sh
 shipbill                      # interactive menus
@@ -46,7 +66,7 @@ In the menus:
 
 ## Project layout
 
-The project is split into a **backend** library and a **frontend** program. The backend knows nothing about terminals; the frontend knows nothing about file formats or business rules.
+The project is split into a **backend** library and two **frontends**. The backend knows nothing about terminals or HTTP. The frontends know nothing about file formats or business rules.
 
 ```
 backend/                     libshipbill.a: the domain, no terminal I/O
@@ -62,16 +82,41 @@ backend/                     libshipbill.a: the domain, no terminal I/O
 │  └─ text.h                 string and date helpers
 └─ src/                      their implementations
 
-frontend/src/                build/shipbill: the terminal program
-├─ main.c                    command line: options, commands, opening the database
-├─ menus.c/.h                interactive screens, the field editor and the list editor
-├─ views.c/.h                read-only screens: bill table, bill detail, problems, reference data
-└─ console.c/.h              line input that ends cleanly when stdin ends (so it can be scripted)
+frontend/
+├─ terminal/                 build/shipbill: the terminal program
+│  ├─ main.c                 command line: options, commands, opening the database
+│  ├─ menus.c/.h             interactive screens, the field editor and the list editor
+│  ├─ views.c/.h             read-only screens: bill table, bill detail, problems, reference data
+│  └─ console.c/.h           line input that ends cleanly when stdin ends (so it can be scripted)
+└─ web/                      build/shipbill-web: the browser app
+   ├─ src/
+   │  ├─ main.c              options, opening the database, starting the server
+   │  ├─ http.c/.h           minimal HTTP/1.1 server (Winsock or POSIX sockets), localhost only
+   │  ├─ api.c/.h            JSON API routes over the backend, and static files
+   │  └─ json.c/.h           JSON writer and a small strict parser
+   └─ static/                index.html, style.css, app.js: no framework, no build step
 
-tests/test_main.c            unit tests for the backend (no framework needed)
+tests/test_main.c            backend unit tests (no framework needed)
+tests/web/test_web.c         JSON and API tests; calls the API handler directly, no sockets
 ```
 
-The Makefile enforces the split. Backend files compile with only `backend/include` on the include path, so they cannot reach frontend code. The frontend links against `libshipbill.a` and sees only the public headers.
+The Makefile enforces the split. Backend files compile with only `backend/include` on the include path, so they cannot reach frontend code. Each frontend sees the public backend headers and its own folder, never the other frontend's.
+
+### Web API
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /api/reference` | Field tables, code lists and parties. The browser builds its forms from these |
+| `GET /api/bills?q=` | Bill summaries, newest first, with totals and error counts |
+| `POST /api/bills` | Creates a bill with default values |
+| `GET /api/bills/ID` | One bill, its totals and its problems |
+| `PUT /api/bills/ID` | Replaces a bill. A malformed value gets a 422 listing each field's path and message, and the stored bill is left unchanged |
+| `DELETE /api/bills/ID` | Deletes a bill |
+| `GET /api/bills/ID/flatfile` | The `.sb` file as a download |
+
+The server reads values through the same `field_set` parsing as the terminal app and checks bills with the same `validate_bill`. The browser holds no rules of its own: it shows whatever the server reports.
+
+The server only listens on 127.0.0.1. Two checks stop other websites open in the same browser from using it. Requests must name `localhost` or `127.0.0.1` as their Host, which blocks DNS-rebinding pages. Requests that change data must be `application/json`, which a cross-site page can only send after a CORS preflight, and the server never approves one. Pages are also served with a Content-Security-Policy.
 
 ### Design notes
 
